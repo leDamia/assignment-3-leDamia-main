@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- see: https://www.w3schools.com/graphics/game_components.asp -->
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<style>
+canvas 
+{
+    border: 2px solid #111;
+    background-color: #000; /* road and background */
+    display: block;
+    margin: auto;
+}
+</style>
+</head>
+<body onload="startGame()">
+<script>
+
+//Game Title: Wrong-side Highway! 
+
+var myGamePiece; //player car
+var scrollY = 0; //background scroll offset thing
+var scrollSpeed = 5; //speed of the road scrolling
+var roadWidth = 320; //width of the road
+
+var velocityX = 0; // horizontal movement speed
+var friction = 0.9; //slows player sliding
+var acceleration = 0.95; //how fast you can moves the car left and right
+var carEnemies = []; //the oncoming enemy cars
+
+var startTime; //time when the game start
+var elapsedTime = 0; //how long the player lasted
+var gameOver = false; //stay true when you crash
+
+function startGame() 
+{
+    myGameArea.start();
+    startTime = Date.now(); //timer
+
+    // the red car itself
+    myGamePiece = new component(40, 80, "#c0392b", 180, 400, "player",0, "red_car.png");
+
+    // create 3 oncoming cars
+    for (let i = 0; i < 3; i++) 
+    {
+        var laneX = [100, 180, 260][Math.floor(Math.random() * 3)];
+        var yPos = -150 * i;
+        var speed = 5 + Math.random() * 3;
+        carEnemies.push(new component(40, 80, "#2980b9", laneX, yPos, "enemy", speed, "enemy_car.png"));
+    }
+}
+
+var myGameArea = {
+    canvas : document.createElement("canvas"),
+    start : function() 
+    {
+    //canvas wide and height overall
+        this.canvas.width = 400;
+        this.canvas.height = 600;
+        this.context = this.canvas.getContext("2d");
+        document.body.insertBefore(this.canvas, document.body.childNodes[0]);
+        //run game loop every 20m
+        this.interval = setInterval(updateGameArea, 20);
+        //keyboard input (A and D), meant to make the controls a little clunky or delayed 
+        window.addEventListener('keydown', function (e) 
+        {
+            myGameArea.key = e.keyCode;
+        });
+        window.addEventListener('keyup', function (e) 
+        {
+            myGameArea.key = false;
+        });
+    }, 
+    clear : function(){
+        this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+};
+
+function component(width, height, color, x, y, type, speedY, imageSrc) {
+  this.type = type;
+  this.width = width;
+  this.height = height;
+  this.x = x;
+  this.y = y;
+  this.speedY = speedY || 0;
+  this.image = null;
+
+  // If an image source is given, load it
+  if (imageSrc) 
+  {
+    this.image = new Image();
+    this.image.src = imageSrc;
+  }
+
+  this.update = function() 
+  {
+    const ctx = myGameArea.context;
+    if (this.image && this.image.complete) 
+    {
+      ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
+    } else {
+      // fallback rectangle if image not loaded yet
+      ctx.fillStyle = color;
+      ctx.fillRect(this.x, this.y, this.width, this.height);
+    }
+  };
+
+  this.newPos = function() {
+    if (this.type === "enemy") 
+    {
+      this.y += this.speedY;
+    } else if (this.type === "player")
+    {
+      this.x += velocityX;
+      velocityX *= friction;
+      if (this.x < 80) this.x = 80;
+      if (this.x + this.width > 320) this.x = 320 - this.width;
+    }
+  };
+
+  this.crashWith = function(otherobj) 
+  {
+    return !(
+      this.y + this.height < otherobj.y ||
+      this.y > otherobj.y + otherobj.height ||
+      this.x + this.width < otherobj.x ||
+      this.x > otherobj.x + otherobj.width
+    );
+  };
+}
+
+function drawBackground(ctx) 
+{
+    scrollY += scrollSpeed;
+    if (scrollY > 40) scrollY = 0;
+//dak roadside thing
+    ctx.fillStyle = "#050509";
+    ctx.fillRect(0, 0, 400, 600);
+//grey road thing
+    const roadX = (400 - roadWidth) / 2;
+    ctx.fillStyle = "#2f2f2f";
+    ctx.fillRect(roadX, 0, roadWidth, 600);
+//yellow line thing for road
+    ctx.strokeStyle = "rgba(255, 255, 150, 0.7)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([20, 20]);
+    ctx.lineDashOffset = scrollY;
+    // draw lane dividers
+    const laneSpacing = roadWidth / 3;
+    for (let i = 1; i < 3; i++) 
+    {
+        let laneX = roadX + laneSpacing * i;
+        ctx.beginPath();
+        ctx.moveTo(laneX, 0);
+        ctx.lineTo(laneX, 600);
+        ctx.stroke();
+    }
+    ctx.setLineDash([]);
+}
+
+function updateGameArea() 
+{
+    myGameArea.clear();
+    const ctx = myGameArea.context;
+    drawBackground(ctx);
+
+    // draw timer at the top left corner
+    if (!gameOver) 
+    {
+        elapsedTime = ((Date.now() - startTime) / 1000).toFixed(1);
+        ctx.fillStyle = "white";
+        ctx.font = "20px Arial";
+        ctx.fillText("Time: " + elapsedTime + "s", 10, 30);
+    }
+
+    // move and draw enemies
+    for (let i = 0; i < carEnemies.length; i++) 
+    {
+        carEnemies[i].newPos();
+        carEnemies[i].update();
+//if the enemy goes off screen, rest them to the top again
+        if (carEnemies[i].y > 600) 
+        {
+            carEnemies[i].y = -100;
+            carEnemies[i].x = [100, 180, 260][Math.floor(Math.random() * 3)];
+            carEnemies[i].speedY = 3 + Math.random() * 2;
+        }
+
+        // check if the player crash or not, if yes it will turn the gameOver[] true
+        if (myGamePiece.crashWith(carEnemies[i])) 
+        {
+            gameOver = true;
+            clearInterval(myGameArea.interval);
+
+              // Explosion effect
+            const explosion = new Image();
+            explosion.src = "explosion.gif";
+            explosion.onload = function() 
+            {
+                ctx.drawImage(explosion, myGamePiece.x - 30, myGamePiece.y - 30, 120, 120);
+            };
+
+            //gameover screen with it print the player time score
+            ctx.fillStyle = "white";
+            ctx.font = "40px Arial";
+            ctx.fillText("GAME OVER", 80, 280);
+            ctx.font = "25px Arial";
+            ctx.fillText("Your Time Score: " + elapsedTime + "s", 60, 320);
+            return;
+        }
+    }
+
+    // player controls (A,D) keys things
+    if (myGameArea.key && myGameArea.key == 37) { velocityX -= acceleration; }
+    if (myGameArea.key && myGameArea.key == 39) { velocityX += acceleration; }
+
+//update + draw player, whenever the car move, it will the thing position
+    myGamePiece.newPos();    
+    myGamePiece.update();
+}
+
+</script>
+</body>
+</html>
